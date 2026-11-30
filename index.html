@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amigo Secreto · Familia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0f2a22; --card:#fbf6ec; --red:#c0392b; --gold:#e0b04c; --ink:#2b2420; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+    font-family:'Nunito',system-ui,sans-serif; color:var(--ink);
+    background: radial-gradient(circle at 20% 10%, #1d4a3b 0, transparent 50%),
+                radial-gradient(circle at 85% 90%, #3a1712 0, transparent 45%), var(--bg); overflow-x:hidden; }
+  .snow { position:fixed; inset:0; pointer-events:none; }
+  .snow i { position:absolute; top:-10px; color:#fff; opacity:.7; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+  .card { position:relative; width:100%; max-width:420px; background:var(--card); border-radius:22px;
+    padding:36px 28px 32px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.45); }
+  .card::before { content:''; position:absolute; inset:10px; border:2px dashed rgba(192,57,43,.35); border-radius:16px; pointer-events:none; }
+  .tag { display:inline-block; background:var(--red); color:#fff; font-weight:700; font-size:.75rem;
+    letter-spacing:.15em; text-transform:uppercase; padding:6px 14px; border-radius:999px; }
+  h1 { font-family:'Fraunces',serif; font-weight:800; font-size:2.1rem; margin:16px 0 6px; line-height:1.1; }
+  p { margin:8px 0; line-height:1.5; }
+  .muted { color:#7a6d62; font-size:.92rem; }
+  .gift { font-size:4.2rem; margin:18px 0 6px; cursor:pointer; user-select:none; display:inline-block; transition:transform .2s; }
+  .gift.shake { animation: shake .6s ease-in-out 2; }
+  @keyframes shake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(-12deg)} 75%{transform:rotate(12deg)} }
+  button { font:inherit; font-weight:700; background:var(--red); color:#fff; border:0; border-radius:12px;
+    padding:14px 22px; font-size:1.05rem; cursor:pointer; box-shadow:0 4px 0 #8e2a20; margin-top:10px; }
+  button:active { transform:translateY(3px); box-shadow:0 1px 0 #8e2a20; }
+  .result { display:none; margin-top:14px; }
+  .name { font-family:'Fraunces',serif; font-weight:800; font-size:2.8rem; color:var(--red); margin:8px 0;
+    animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform:scale(.3); opacity:0 } to { transform:scale(1); opacity:1 } }
+  .hint { margin-top:20px; padding:12px; background:#f1e7d3; border-radius:12px; font-size:.88rem; }
+  .err { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<main class="card" id="app">
+  <span class="tag">Amigo Secreto 🎄</span>
+  <h1 id="title">Familia</h1>
+  <div id="body"><p class="muted">Cargando…</p></div>
+</main>
+
+<script>
+(() => {
+  const snow = document.getElementById('snow');
+  for (let k = 0; k < 28; k++) {
+    const s = document.createElement('i'); s.textContent = '❄';
+    s.style.left = Math.random()*100 + 'vw'; s.style.fontSize = (8 + Math.random()*14) + 'px';
+    s.style.animationDuration = (7 + Math.random()*10) + 's'; s.style.animationDelay = (-Math.random()*15) + 's';
+    snow.appendChild(s);
+  }
+
+  const $title = document.getElementById('title'), $body = document.getElementById('body');
+  const fromB64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), ch => ch.charCodeAt(0));
+  const esc = s => s.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+
+  const id = new URLSearchParams(location.search).get('p');
+  const key = location.hash.slice(1);
+
+  if (!id || !key) {
+    $body.innerHTML = `<div class="gift">🎁</div>
+      <p>Este es el sorteo del amigo secreto de la familia.</p>
+      <p class="muted">Abre el link personal que te enviaron por WhatsApp para ver a quién te toca regalar.</p>`;
+    return;
+  }
+
+  fetch('data.json', { cache: 'no-store' }).then(r => r.json()).then(data => {
+    const me = data[id];
+    if (!me) throw new Error('nf');
+    $title.textContent = `¡Hola, ${me.name}!`;
+    $body.innerHTML = `<p>Tu regalo misterioso te espera.<br><span class="muted">Asegúrate de que nadie esté mirando tu pantalla 👀</span></p>
+      <div class="gift" id="gift">🎁</div><br>
+      <button id="reveal">Abrir mi regalo</button>
+      <div class="result" id="result">
+        <p>Te toca regalarle a…</p>
+        <div class="name" id="name"></div>
+        <p class="muted">🤫 ¡Shhh! Es un secreto. Puedes volver a abrir este link cuando quieras.</p>
+      </div>`;
+    const reveal = async () => {
+      const btn = document.getElementById('reveal'), gift = document.getElementById('gift');
+      btn.disabled = true; gift.classList.add('shake');
+      try {
+        const k = await crypto.subtle.importKey('raw', fromB64u(key), 'AES-GCM', false, ['decrypt']);
+        const pt = await crypto.subtle.decrypt({ name:'AES-GCM', iv: fromB64u(me.iv) }, k, fromB64u(me.ct));
+        setTimeout(() => {
+          gift.textContent = '🎉'; gift.classList.remove('shake'); btn.style.display = 'none';
+          document.getElementById('name').textContent = new TextDecoder().decode(pt);
+          document.getElementById('result').style.display = 'block';
+        }, 1200);
+      } catch {
+        gift.classList.remove('shake');
+        $body.insertAdjacentHTML('beforeend', '<p class="err">Este link no es válido. Pide tu link otra vez.</p>');
+      }
+    };
+    document.getElementById('reveal').onclick = reveal;
+    document.getElementById('gift').onclick = reveal;
+  }).catch(() => {
+    $body.innerHTML = '<p class="err">No encontramos tu sorteo. Revisa que el link esté completo.</p>';
+  });
+})();
+</script>
+</body>
+</html>
